@@ -85,6 +85,18 @@ CREATE TABLE IF NOT EXISTS turn_details (
 """
 
 
+L5_ORDER_NOTICE = "完整解答须本问题依次完成L1–L4；可发起新问题选择从L1开始。"
+
+
+def completed_l1_to_l4(levels):
+    """Single source of truth for L5 eligibility: completed levels must climb L1→L4 in order."""
+    expected = 1
+    for level in levels:
+        if level == expected:
+            expected += 1
+    return expected >= 5
+
+
 class Store:
     def __init__(self, data_dir: Path):
         data_dir.mkdir(parents=True, exist_ok=True)
@@ -315,14 +327,10 @@ class Store:
             result["l5_eligible"] = False
             result["l5_notice"] = ""
             if t["level"] == 4 and state["max_level"] == 5 and not state["blocked"]:
-                expected = 1
-                for lvl in group_completed_levels.get(tid, []):
-                    if lvl == expected:
-                        expected += 1
-                if expected >= 5:
+                if completed_l1_to_l4(group_completed_levels.get(tid, [])):
                     result["l5_eligible"] = True
                 else:
-                    result["l5_notice"] = "完整解答须本问题依次完成L1–L4；可发起新问题选择从L1开始。"
+                    result["l5_notice"] = L5_ORDER_NOTICE
             result.update(max_level=state["max_level"], policy_version=state["version"],
                           policy_blocked=state["blocked"] or t["level"] > state["max_level"],
                           concepts=[], candidates=[])
@@ -352,46 +360,6 @@ class Store:
         if not rows:
             raise UserError("轮次不存在。")
         return self._public_turns_for_session(rows[0]["session_id"], subset_ids={tid})[0]
-
-    def public_turn(self, t):
-        result = {k: (json.loads(t[k]) if k == "citations" else t[k])
-                  for k in ["id", "question", "action", "level", "status", "answer",
-                            "citations", "elapsed"]}
-        details = self.query("SELECT reason,closed FROM turn_details WHERE turn_id=?", (t["id"],))
-        result.update(details[0] if details else {"reason": "", "closed": False})
-        requests = self.query('SELECT request_id FROM turn_requests WHERE turn_id=?', (t['id'],))
-        result['request_id'] = requests[0]['request_id'] if requests else None
-        result["rewrites"] = max(0, self.query("SELECT count(*) n FROM audits WHERE turn_id=?", (t["id"],))[0]["n"] - 1)
-        from .policy import BLOCKED, Policy
-        policy = Policy(self)
-        state = policy.turn_state(t)
-        result['l5_eligible'] = False
-        result['l5_notice'] = ''
-        if t['level'] == 4 and state['max_level'] == 5 and not state['blocked']:
-            try:
-                self.require_l5(t)
-                result['l5_eligible'] = True
-            except UserError as exc:
-                result['l5_notice'] = str(exc)
-        result.update(max_level=state["max_level"], policy_version=state["version"],
-                      policy_blocked=state["blocked"] or t["level"] > state["max_level"],
-                      concepts=[], candidates=[])
-        if result["policy_blocked"]:
-            result.update(answer=BLOCKED, citations=[], reason="教师策略已限制此轮内容。")
-        else:
-            from .knowledge import Knowledge
-            from .learning import mastered
-            context = self.query("SELECT * FROM turn_context WHERE turn_id=?", (t["id"],))
-            if context:
-                ids = set(json.loads(context[0]["concepts"]))
-                states = {r["concept_id"]: r for r in self.query(f"SELECT * FROM {self.mastery_table}")}
-                result["concepts"] = [{"id": x["id"], "name": x["name"],
-                    "probability": states[x["id"]]["probability"] if x["id"] in states else None,
-                    "mastered": mastered(self, [x["id"]])}
-                    for x in Knowledge(self).concepts(approved=True) if x["id"] in ids]
-                result["candidates"] = [x for x in json.loads(context[0]["candidates"])
-                    if self.query("SELECT 1 FROM pages WHERE id=?", (x["id"],))]
-        return result
 
     def active_quiz(self):
         rows = self.query("SELECT q.id FROM quizzes q JOIN quiz_owners o ON o.quiz_id=q.id WHERE q.status='active' AND o.account=?", (self.account,))
@@ -478,12 +446,8 @@ class Store:
                 if row['id'] == turn['id']:
                     break
             levels = [r['level'] for r in group if r['status'] == 'completed']
-            expected = 1
-            for level in levels:
-                if level == expected:
-                    expected += 1
-            if expected < 5:
-                raise UserError('完整解答须本问题依次完成L1–L4；可发起新问题选择从L1开始。')
+            if not completed_l1_to_l4(levels):
+                raise UserError(L5_ORDER_NOTICE)
         if connection is not None:
             check(connection)
         else:

@@ -4,6 +4,7 @@ import json
 import math
 import re
 import time
+from contextlib import suppress
 from uuid import uuid4
 
 import httpx
@@ -31,9 +32,15 @@ class Models:
         self._client = None
         self._client_loop = None
 
-    def _get_client(self):
+    async def _get_client(self):
         loop = asyncio.get_running_loop()
-        if self._client is None or self._client.is_closed or self._client_loop is not loop:
+        if self._client is not None and self._client_loop is not loop:
+            stale, self._client = self._client, None
+            if not stale.is_closed:
+                # Bound to another (possibly closed) loop: release best-effort, never leak silently.
+                with suppress(Exception):
+                    await stale.aclose()
+        if self._client is None or self._client.is_closed:
             self._client = httpx.AsyncClient(
                 timeout=60, transport=self.transport, follow_redirects=False
             )
@@ -72,7 +79,7 @@ class Models:
         if kind == "llm":
             rows = self.store.query("SELECT session_id FROM turns WHERE id=?", (tid,)) if tid else []
             headers.update(session_headers(self.settings, rows[0]["session_id"] if rows else self.utility_session_id))
-        client = self._get_client()
+        client = await self._get_client()
         for attempt in range(2):
             start = time.monotonic()
             outcome, usage = "error", None

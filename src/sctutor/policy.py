@@ -3,7 +3,7 @@ import json
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator
 
-from .config import UserError, contains_term
+from .config import UserError
 
 BLOCKED = "当前内容受到教师辅导策略限制，请调整问题或咨询助教。"
 
@@ -72,9 +72,11 @@ class Policy:
             page_text = pages_map.get(pid)
             if page_text:
                 texts.append(page_text)
-        haystack = "\n".join(texts)
+        # Blocking is a safety boundary: keep conservative substring matching so that
+        # e.g. "class" still blocks "classes". Word boundaries apply only to alias expansion.
+        haystack = "\n".join(texts).casefold()
         blocked = bool(ids & set(p["blocked_concepts"])) or any(
-            contains_term(haystack, word) for word in p["blocked_keywords"])
+            word.casefold() in haystack for word in p["blocked_keywords"])
         cap = min(p["max_level"], 5 if p["allow_full_answer"] else 4)
         return {"blocked": blocked, "restricted": restricted, "max_level": min(cap, p["homework_level"])
                 if restricted else cap, "version": p["version"]}

@@ -36,10 +36,12 @@ def test_word_boundary_matching_for_aliases_and_policy(store, learning_data):
     assert "Copilot" in k.expand("如何调用 API")
 
     policy = Policy(store)
-    policy.save(PolicyInput(blocked_keywords=["if", "class"]))
-    assert not policy.assess("diff and classic patterns")["blocked"]
-    assert policy.assess("if condition")["blocked"]
+    # Teacher blocking stays conservative (substring), unlike alias expansion.
+    policy.save(PolicyInput(blocked_keywords=["class", "hash"]))
     assert policy.assess("Python class定义")["blocked"]
+    assert policy.assess("subclasses and classic patterns")["blocked"]
+    assert policy.assess("HashMap 的实现")["blocked"]
+    assert not policy.assess("列表推导式")["blocked"]
 
 
 async def test_models_temperature_openai_json_fences_and_client_reuse(settings, store):
@@ -192,3 +194,17 @@ async def test_batched_history_and_context_parity(store, corpus):
     assert store.turn(t3["id"]) == history[2]
     ctx = store.context(sid, t3["id"])
     assert len(ctx) == 2 and ctx[0]["question"] == "Copilot 是什么"
+
+def test_models_client_closed_when_event_loop_changes(settings, store):
+    import asyncio
+
+    def respond(request):
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{\"ok\": true}"}}]})
+
+    model = Models(settings, store, httpx.MockTransport(respond))
+    asyncio.run(model.chat("sys", {}, purpose="check"))
+    first = model._client
+    asyncio.run(model.chat("sys", {}, purpose="check"))
+    assert model._client is not first and first.is_closed
+    asyncio.run(model.close())
+    assert model._client is None
