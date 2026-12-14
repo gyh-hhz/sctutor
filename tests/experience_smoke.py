@@ -98,9 +98,11 @@ def main():
                 click_text(b,'#workspace button','按薄弱知识点开始小测（3题）')
                 b.wait("currentQuiz?.status==='active' && document.querySelectorAll('[id^=quiz-answer-]').length===3")
                 qid=b.js('currentQuiz.id')
-                b.js("window.second=currentQuiz.items[1].id;window.first=currentQuiz.items[0].id;const secondInput=document.querySelector('#quiz-answer-'+second);secondInput.value='Other';secondInput.dispatchEvent(new Event('input'));secondInput.focus();document.querySelector('#quiz-answer-'+first).value='Copilot';document.querySelector('#quiz-submit-'+first).click()")
+                b.js("window.second=currentQuiz.items[1].id;window.first=currentQuiz.items[0].id;document.querySelector('#quiz-choice-'+second+'-1').click();document.querySelector('#quiz-answer-'+first).value='Copilot';document.querySelector('#quiz-submit-'+first).click()")
                 b.wait("currentQuiz.items[0].done && !quizBusy")
-                assert b.js("document.querySelector('#quiz-answer-'+second).value==='Other' && document.activeElement.id==='quiz-answer-'+second")
+                assert b.js("document.querySelector('#quiz-answer-'+second).value==='Other' && document.activeElement.id==='quiz-choice-'+second+'-1'")
+                # Only one visible control per choice question: the native select is a hidden value holder.
+                assert b.js("document.querySelector('#quiz-answer-'+second).hidden && document.querySelector('#quiz-choice-'+second+'-1').getAttribute('aria-checked')==='true'")
                 assert store.query('SELECT count(*) n FROM attempts')[0]['n']==1
                 b.command('Page.reload')
                 b.wait("typeof currentQuiz!=='undefined' && currentQuiz?.status==='active' && document.querySelectorAll('[id^=quiz-answer-]').length===2")

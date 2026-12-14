@@ -87,15 +87,22 @@ function renderQuiz(q){
       if(item.hint)card.append(el('p',item.hint,'notice'));
       let input;
       if(item.type==='choice'){
-        input=el('select');input.append(new Option('请选择…',''));
+        // Native select is only the value/draft holder; the radiogroup below is the sole visible control.
+        input=el('select');input.hidden=true;input.append(new Option('请选择…',''));
         for(const opt of item.options)input.append(new Option(opt,opt));
         const choiceList=el('div',undefined,'choice-options');choiceList.setAttribute('role','radiogroup');choiceList.setAttribute('aria-label',`第${item.position+1}题选项`);
-        const syncChoice=()=>{choiceList.querySelectorAll('.choice-option').forEach(b=>{const activeOpt=b.dataset.value===input.value;b.classList.toggle('selected',activeOpt);b.setAttribute('aria-checked',String(activeOpt));});};
-        for(const opt of item.options){
-          const btn=el('button',opt,'choice-option');btn.type='button';btn.dataset.value=opt;btn.setAttribute('role','radio');
-          btn.onclick=()=>{input.value=opt;input.dispatchEvent(new Event('input'));syncChoice();};
+        const syncChoice=()=>{const buttons=[...choiceList.querySelectorAll('.choice-option')],hasValue=buttons.some(b=>b.dataset.value===input.value);buttons.forEach((b,i)=>{const activeOpt=b.dataset.value===input.value;b.classList.toggle('selected',activeOpt);b.setAttribute('aria-checked',String(activeOpt));b.tabIndex=activeOpt||(!hasValue&&i===0)?0:-1;});};
+        const choose=(btn)=>{input.value=btn.dataset.value;input.dispatchEvent(new Event('input'));syncChoice();btn.focus();};
+        item.options.forEach((opt,i)=>{
+          const btn=el('button',opt,'choice-option');btn.type='button';btn.id=`quiz-choice-${item.id}-${i}`;btn.dataset.value=opt;btn.setAttribute('role','radio');
+          btn.onclick=()=>choose(btn);
           choiceList.append(btn);
-        }
+        });
+        choiceList.addEventListener('keydown',e=>{
+          const step={ArrowDown:1,ArrowRight:1,ArrowUp:-1,ArrowLeft:-1}[e.key];if(!step)return;
+          const buttons=[...choiceList.querySelectorAll('.choice-option')],at=buttons.indexOf(document.activeElement);if(at<0)return;
+          e.preventDefault();choose(buttons[(at+step+buttons.length)%buttons.length]);
+        });
         input.onchange=syncChoice;
         input.addEventListener('input',syncChoice);
         card.append(choiceList);
