@@ -48,8 +48,33 @@ end launchCopy
 '''
 
 
+_DIGEST_CACHE: dict[str, tuple[int, int, str]] = {}
+_DIGEST_CACHE_MAX = 256
+_HASH_CHUNK = 1024 * 1024
+
+
 def digest(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    resolved = Path(path).resolve()
+    st = resolved.stat()
+    key = str(resolved)
+    cached = _DIGEST_CACHE.get(key)
+    if cached and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+        return cached[2]
+    hasher = hashlib.sha256()
+    with resolved.open("rb") as f:
+        while chunk := f.read(_HASH_CHUNK):
+            hasher.update(chunk)
+    value = hasher.hexdigest()
+    if len(_DIGEST_CACHE) >= _DIGEST_CACHE_MAX:
+        _DIGEST_CACHE.clear()
+    _DIGEST_CACHE[key] = (st.st_mtime_ns, st.st_size, value)
+    return value
+
+
+def is_safe_external_rel(rel):
+    rel_type = rel.attrib.get("Type", "")
+    target = (rel.attrib.get("Target") or "").strip().lower()
+    return rel_type.endswith("/hyperlink") and target.startswith(("http://", "https://", "mailto:"))
 
 
 def check_safe(path):
@@ -59,7 +84,7 @@ def check_safe(path):
         for name in z.namelist():
             if name.endswith(".rels"):
                 for rel in ET.fromstring(z.read(name)):
-                    if rel.attrib.get("TargetMode") == "External" and not rel.attrib.get("Type", "").endswith("/hyperlink"):
+                    if rel.attrib.get("TargetMode", "").lower() == "external" and not is_safe_external_rel(rel):
                         raise UserError("存在外部链接资源，拒绝自动打开以免更新外部内容。")
 
 
@@ -72,7 +97,7 @@ class Renderer:
         path = Path(path).resolve()
         before = digest(path)
         count = len(parse_pptx(path))
-        key = hashlib.sha256((before + ":powerpoint-pdf-v1:150dpi").encode()).hexdigest()
+        key = hashlib.sha256((before + ":powerpoint-pdf-v1:120dpi").encode()).hexdigest()
         destination = self.root / key
         manifest = destination / "manifest.json"
         if manifest.is_file():
