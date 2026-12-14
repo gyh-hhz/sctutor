@@ -1,5 +1,6 @@
 """Tests for PPTX external hyperlinks, cached digest, batched PDF policy, upgrade reuse, and ops helpers."""
 import json
+import re
 import sqlite3
 from pathlib import Path
 from zipfile import ZipFile
@@ -284,7 +285,43 @@ def test_dockerfile_and_compose_consistency():
     dockerfile = (ROOT / "Dockerfile").read_text()
     workflow = (ROOT / ".github/workflows/offline.yml").read_text()
     compose = (ROOT / "compose.yaml").read_text()
-    assert "ghcr.io/astral-sh/uv:0.13.6" in dockerfile
-    assert "version: '0.13.6'" in workflow
+    # Compare Dockerfile and CI against each other instead of pinning a literal version.
+    image = re.search(r"ghcr\.io/astral-sh/uv:([0-9][\w.]*)", dockerfile)
+    ci = re.search(r"version:\s*['\"]([0-9][\w.]*)['\"]", workflow)
+    assert image and ci and image.group(1) == ci.group(1)
     assert "LLM_ALLOW_LOCAL" in compose
     assert "EMBEDDING_ALLOW_LOCAL" in compose
+
+def test_backup_without_hardlink_support_and_symlink_target(store, tmp_path, monkeypatch):
+    import os
+
+    def no_link(*args, **kwargs):
+        raise OSError(1, "Operation not permitted")
+
+    monkeypatch.setattr(os, "link", no_link)
+    out = tmp_path / "exfat" / "backup.sqlite3"
+    assert backup_database(store.path, out)["status"] == "ok" and out.is_file()
+    assert not list(out.parent.glob(".sctutor-backup-*"))
+    with pytest.raises(UserError, match="已存在"):
+        backup_database(store.path, out)
+
+    real = tmp_path / "real.sqlite3"
+    real.write_bytes(b"")
+    link = tmp_path / "link.sqlite3"
+    link.symlink_to(real)
+    with pytest.raises(UserError, match="符号链接"):
+        backup_database(store.path, link, overwrite=True)
+
+
+def test_hyperlink_type_must_match_exactly(tmp_path):
+    bad = _make_valid_pptx(tmp_path / "spoof.pptx")
+    with ZipFile(bad, "a") as z:
+        z.writestr(
+            "ppt/slides/_rels/slide1.xml.rels",
+            '<Relationships><Relationship Id="r1" Type="http://evil.example/x/hyperlink" '
+            'TargetMode="External" Target="https://example.com"/></Relationships>',
+        )
+    with pytest.raises(UserError):
+        validate_pptx(bad)
+    with pytest.raises(UserError):
+        check_safe(bad)

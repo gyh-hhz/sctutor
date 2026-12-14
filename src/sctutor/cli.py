@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import json
 import os
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -22,6 +23,29 @@ def output(value):
     print(json.dumps(value, ensure_ascii=False, indent=2))
 
 
+def _publish_exclusive(tmp_path, dest):
+    """Publish without clobbering. Hard link is atomic; FAT/exFAT/some network shares lack
+    hard links, so fall back to an exclusive create + copy."""
+    try:
+        os.link(tmp_path, dest)
+    except FileExistsError:
+        raise UserError("备份目标文件已存在，请换个路径或加 --overwrite。") from None
+    except OSError:
+        try:
+            fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            raise UserError("备份目标文件已存在，请换个路径或加 --overwrite。") from None
+        try:
+            with os.fdopen(fd, "wb") as out, open(tmp_path, "rb") as src:
+                shutil.copyfileobj(src, out, 1024 * 1024)
+                out.flush()
+                os.fsync(out.fileno())
+        except BaseException:
+            Path(dest).unlink(missing_ok=True)
+            raise
+    Path(tmp_path).unlink(missing_ok=True)
+
+
 def backup_database(source_db, destination=None, overwrite=False):
     source = Path(source_db).resolve()
     if not source.is_file():
@@ -32,11 +56,13 @@ def backup_database(source_db, destination=None, overwrite=False):
         dest = (source.parent / "backups" / default_name).resolve()
     else:
         raw = Path(destination)
-        dest = (raw / default_name).resolve() if raw.is_dir() else raw.resolve()
+        candidate = raw / default_name if raw.is_dir() else raw
+        # Check the unresolved path: resolve() would silently follow a symlink.
+        if candidate.is_symlink():
+            raise UserError("备份目标不能为符号链接。")
+        dest = candidate.resolve()
     if dest == source:
         raise UserError("备份目标不能与当前数据库文件相同。")
-    if dest.is_symlink():
-        raise UserError("备份目标不能为符号链接。")
     if dest.exists() and not overwrite:
         raise UserError("备份目标文件已存在，请换个路径或加 --overwrite。")
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -58,8 +84,7 @@ def backup_database(source_db, destination=None, overwrite=False):
         if overwrite:
             os.replace(tmp_path, dest)
         else:
-            os.link(tmp_path, dest)
-            tmp_path.unlink(missing_ok=True)
+            _publish_exclusive(tmp_path, dest)
     except Exception:
         tmp_path.unlink(missing_ok=True)
         raise

@@ -71,10 +71,17 @@ def digest(path):
     return value
 
 
+HYPERLINK_REL_TYPES = frozenset({
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/hyperlink",
+})
+
+
 def is_safe_external_rel(rel):
-    rel_type = rel.attrib.get("Type", "")
+    """Only plain web/mail hyperlinks; exact relationship type, never a suffix match."""
+    rel_type = rel.attrib.get("Type", "").strip()
     target = (rel.attrib.get("Target") or "").strip().lower()
-    return rel_type.endswith("/hyperlink") and target.startswith(("http://", "https://", "mailto:"))
+    return rel_type in HYPERLINK_REL_TYPES and target.startswith(("http://", "https://", "mailto:"))
 
 
 def check_safe(path):
