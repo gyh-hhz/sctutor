@@ -9,7 +9,7 @@ async function showAdmin(){
   const version=viewVersion;
   const [pages,data,questions]=await Promise.all(['/api/admin/pages','/api/admin/knowledge','/api/admin/questions'].map(async path=>(await api(path)).json()));
   if(currentView!=='admin'||version!==viewVersion)return;
-  const box=workspace('课件管理','默认只看待审核内容。展开单条核对来源，批准后自动移出待审队列；已批准内容可切换状态查看。');
+  const box=workspace('课程内容管理','默认只看待审核内容。展开单条核对来源，批准后自动移出待审队列；已批准内容可切换状态查看。');
   const uploads=el('details',undefined,'card upload-panel');uploads.id='course-upload';uploads.append(el('summary','上传课件 / 同步课程目录'),el('p','仅上传PPTX到本地受管目录；上传不收费、不自动入库。同步会调用嵌入API，原页/知识另由处理流程完成。本机网盘文件夹须已配置为课程目录。每次≤10个、单50MiB/总100MiB，同名不同内容拒绝覆盖。','muted'));
   const files=el('input');files.type='file';files.multiple=true;files.accept='.pptx';files.id='course-files';files.setAttribute('aria-label','选择PPTX课件');const uploadResult=el('p',undefined,'notice');uploadResult.id='upload-result';
   uploads.append(files,actionButton('上传课件',async()=>{if(!files.files.length||files.files.length>10)throw Error('请选择1至10个PPTX。');const body=new FormData();for(const f of files.files)body.append('files',f);const result=await(await api('/api/admin/upload',{method:'POST',body})).json();if(version!==viewVersion||!uploads.isConnected)return;uploadResult.textContent=result.files.map(x=>`${x.file} · ${x.status} · ${x.message}`).join('\n');if(result.files.every(x=>x.status!=='error'))files.value='';}),actionButton('同步课程目录',async()=>{const result=await(await api('/api/admin/ingest',{method:'POST'})).json();if(version!==viewVersion||!uploads.isConnected)return;uploadResult.textContent=JSON.stringify(result,null,2);await refreshPipeline();await loadCourseNavigation();}),uploadResult);box.append(uploads);

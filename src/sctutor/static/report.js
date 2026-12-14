@@ -1,7 +1,7 @@
 'use strict';
 function renderLearningReport(data){
-  const box=workspace(document.querySelector('[data-view=review].selected')?'复习':'学习报告',data.notice);box.classList.add('report-workspace');box.append(dateControls('report',showReport));
-  const state={tab:document.querySelector('[data-view=review].selected')?'review':'overview',filter:'all',search:'',pages:{overview:0,review:0},selected:data.concepts[0]?.id},byId=new Map(data.concepts.map(x=>[x.id,x]));
+  const box=workspace('学习报告',data.notice);box.classList.add('report-workspace');box.append(dateControls('report',showReport));
+  const state={tab:'overview',filter:'all',search:'',pages:{overview:0,review:0},selected:data.concepts[0]?.id},byId=new Map(data.concepts.map(x=>[x.id,x]));
   const mastery=x=>x.probability===null?'未评估':`掌握估计 ${Math.round(x.probability*100)}%`;
   const band=x=>x.probability===null?'unknown':x.mastered?'mastered':x.probability<.5?'weak':'developing';
   if(data.summary){const s=data.summary;box.append(el('p',`${new Date(s.start*1000).toLocaleDateString()} — ${new Date(s.end*1000).toLocaleDateString()} · 当前账号所选期间（掌握为当前快照）`,'muted'),metricCards([['已达掌握门槛',`${s.mastered} / ${s.total}`,'概率与独立证据双门槛'],['期间涉及知识点',s.involved.length,'包括期间追问'],['首次作答正确率',s.accuracy===null?'暂无证据':`${Math.round(s.accuracy*100)}%`,`${s.first_correct} / ${s.attempted} 次已交卷题目`],['建议复习',s.review_concepts,'未评估或仍需练习']]));}

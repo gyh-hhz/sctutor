@@ -31,9 +31,9 @@ def test_navigation_names_match_prototype_by_role():
     html=(root/'src/sctutor/static/index.html').read_text()
     nav=Navigation()
     nav.feed(html)
-    assert nav.names=={'dashboard':'班级概览','policy':'辅导策略','questions':'题目审核','admin':'课件管理',
-                      'tutor':'答疑','review':'复习','quiz':'小测','report':'学习报告'}
-    assert nav.hidden=={'dashboard','policy','questions','admin'}
+    assert nav.names=={'dashboard':'班级概览','policy':'辅导策略','admin':'课程内容管理',
+                      'tutor':'答疑','quiz':'小测','report':'学习报告'}
+    assert nav.hidden=={'dashboard','policy','admin'}
     for old in ['引导答疑','学习报告 / 知识点','小测 / 间隔复测','教学概览 / 辅导策略','课件管理 / 审核']:
         assert old not in html
     assert '课件原页' in html

@@ -209,7 +209,7 @@ function resetIdentity(){
 async function enterIdentity(user){
   identityEpoch++;identity=user;$('identity-name').textContent=user.name;
   document.querySelectorAll('[data-view]').forEach(n=>n.classList.toggle('selected',n.dataset.view==='tutor'));
-  for(const name of ['admin','dashboard','policy','questions'])document.querySelector(`[data-view=${name}]`).hidden=user.role!=='teacher';
+  for(const name of ['admin','dashboard','policy'])document.querySelector(`[data-view=${name}]`).hidden=user.role!=='teacher';
   document.body.classList.remove('logged-out');$('login-screen').hidden=true;
   await initialize();
 }

@@ -157,7 +157,7 @@ def main():
                 b.js("document.querySelector('#new-session').click()")
                 b.wait("document.querySelectorAll('.turn').length === 0 && document.querySelectorAll('#sessions .session-open').length === 1")
                 b.js("document.querySelector('[data-view=admin]').click()")
-                b.wait("document.querySelector('#workspace h1')?.textContent.includes('课件管理') && document.querySelector('select[multiple]')")
+                b.wait("document.querySelector('#workspace h1')?.textContent.includes('课程内容管理') && document.querySelector('select[multiple]')")
                 b.js("document.querySelector('select[multiple]').options[0].selected=true;[...document.querySelectorAll('#workspace button')].find(x=>x.textContent==='抽取为待审候选').click()")
                 b.wait("[...document.querySelectorAll('#workspace .card h3')].some(x=>x.textContent==='Copilot')")
                 b.js("[...document.querySelectorAll('#workspace .card')].find(x=>x.querySelector('h3')?.textContent==='Copilot').querySelector('button').click()")

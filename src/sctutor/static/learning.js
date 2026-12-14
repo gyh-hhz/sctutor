@@ -8,7 +8,7 @@ function setQuiz(value){currentQuiz=value;quizActive=!!value && value.status==='
 async function showView(name){
   if(busy || pendingRecovery || quizBusy || !identity)return;
   if(['admin','dashboard','policy','questions'].includes(name) && identity.role!=='teacher')throw Error('仅教师可使用管理功能。');
-  const entry=name;name=({review:'report',policy:'dashboard',questions:'admin'})[name]||name;
+  const entry=name;name=({review:'report',questions:'admin'})[name]||name;
   const version=++viewVersion;currentView=name;
   clearTimeout(window.pipelineTimer);
   $('tutor-view').hidden=name!=='tutor';$('workspace').hidden=name==='tutor';clearPreview();
@@ -16,17 +16,18 @@ async function showView(name){
   const active=await(await api('/api/quizzes/active')).json();
   if(version!==viewVersion)return;
   setQuiz(active);
-  if(quizActive && !['admin','dashboard'].includes(name))name='quiz';
+  if(quizActive && !['admin','dashboard','policy'].includes(name))name='quiz';
   currentView=name;document.body.classList.toggle('study-workspace',name!=='tutor');$('tutor-view').hidden=name!=='tutor';$('workspace').hidden=name==='tutor';clearPreview();
-  document.querySelectorAll('[data-view]').forEach(n=>n.classList.toggle('selected',n.dataset.view===(quizActive&&name==='quiz'?'quiz':entry)));
+  document.querySelectorAll('[data-view]').forEach(n=>n.classList.toggle('selected',n.dataset.view===name));
   if(name==='report')await showReport();
   if(name==='quiz')await showQuizHome();
   if(name==='admin')await showAdmin();
   if(name==='dashboard')await showDashboard();
+  if(name==='policy')await showPolicy();
   if(version!==viewVersion)return;
-  if(entry==='review'&&name==='report'){$('workspace').querySelector('h1').textContent='复习';$('report-review-tab')?.click();await todayTasks($('workspace'));}
-  if(entry==='policy'&&name==='dashboard'){$('workspace').querySelector('h1').textContent='辅导策略';document.querySelector('.policy-panel')?.scrollIntoView({block:'start'});$('policy-max-level')?.focus();}
-  if(entry==='questions'&&name==='admin'){$('workspace').querySelector('h1').textContent='题目审核';document.querySelector('[data-review-kind=questions]')?.click();$('course-upload').hidden=true;$('admin-tools').hidden=true;}
+  if(entry==='review'&&name==='report')$('report-review-tab')?.click();
+  if(name==='policy')$('policy-max-level')?.focus();
+  if(entry==='questions'&&name==='admin')document.querySelector('[data-review-kind=questions]')?.click();
   if(name==='tutor'){render();await listSessions();}
 }
 async function startQuiz(body){const q=await jsonApi('/api/quizzes',body);setQuiz(q);currentView='quiz';$('tutor-view').hidden=true;$('workspace').hidden=false;renderQuiz(q);}
